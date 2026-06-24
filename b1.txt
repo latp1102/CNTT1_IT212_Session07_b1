@@ -1,0 +1,117 @@
+Đáp án: B
+1. Vì sao chọn B
+
+Phương án B là prompt tối ưu nhất vì đáp ứng đầy đủ 4 cấu phần kỹ thuật:
+Thành phần	Đánh giá
+Inout	Mô tả dữ lieu vào là chuỗi XML gồm id, amount, status
+Processing	Quy định cacsg parse XML, validate amount < 0, id không rỗng và xử lý exception
+Output	Xác định rõ trả về List<TransactionDTO>
+Language/context	Chỉ định java 17 , vai trò Java Tech Lead giúp AI sinh code chuẩn hơn.
+
+
+Ngoài ra, prompt còn áp dụng Dry-run CoT:
+
+Viết pseudocode.
+Chạy thử với XML lỗi.
+Sau đó mới sinh code.
+
+=> Giúp AI suy luận trước khi lập trình, giảm lỗi logic và bỏ sót điều kiện biên.
+
+2. Loại trừ các phương án khác
+Phương án A
+
+Nhược điểm:
+
+Không mô tả cấu trúc XML.
+Không nêu điều kiện validate.
+Không chỉ rõ exception cần xử lý.
+Không có Dry-run CoT.
+
+=> AI dễ suy đoán sai yêu cầu.
+
+Phương án C
+
+Nhược điểm:
+
+Yêu cầu lưu database trong khi đề bài không yêu cầu.
+Bỏ qua bản ghi lỗi thay vì ném InvalidTransactionException.
+Dùng Parallel Stream và Spring XML Reader không cần thiết.
+Làm sai nghiệp vụ gốc.
+
+=> Không phù hợp với đề bài.
+
+3. Mã nguồn Java hoàn chỉnh
+import org.w3c.dom.*;
+import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
+
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import java.io.StringReader;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+public class TransactionParser {
+    public record TransactionDTO(
+            String id,
+            double amount,
+            String status
+    ) {}
+    public static class InvalidTransactionException extends Exception {
+        public InvalidTransactionException(String message) {
+            super(message);
+        }
+        public InvalidTransactionException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    public static List<TransactionDTO> parse(String xml)
+            throws InvalidTransactionException {
+        try {
+            List<TransactionDTO> result = new ArrayList<>();
+            DocumentBuilder builder =
+                    DocumentBuilderFactory.newInstance()
+                            .newDocumentBuilder();
+            Document doc = builder.parse(
+                    new InputSource(new StringReader(xml))
+            );
+            NodeList nodes = doc.getElementsByTagName("transaction");
+            for (int i = 0; i < nodes.getLength(); i++) {
+                Element e = (Element) nodes.item(i);
+                String id = e.getElementsByTagName("id")
+                        .item(0).getTextContent();
+                double amount = Double.parseDouble(
+                        e.getElementsByTagName("amount")
+                                .item(0).getTextContent()
+                );
+                String status = e.getElementsByTagName("status")
+                        .item(0).getTextContent();
+                if (id == null || id.isBlank()) {
+                    throw new InvalidTransactionException(
+                            "Transaction id is invalid"
+                    );
+                }
+                if (amount <= 0) {
+                    throw new InvalidTransactionException(
+                            "Amount must be greater than 0"
+                    );
+                }
+                result.add(
+                        new TransactionDTO(id, amount, status)
+                );
+            }
+            return result;
+        } catch (ParserConfigurationException |
+                 SAXException |
+                 IOException |
+                 NumberFormatException ex) {
+            throw new InvalidTransactionException(
+                    "Invalid XML data",
+                    ex
+            );
+        }
+    }
+}
